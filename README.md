@@ -89,7 +89,17 @@ shared configuration for everyone. Your personal `~/.claude` is not used.
 
 `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` in your environment override the
 projection's login; `branchout claude where` reports which are set. Passing your own `--settings` to
-`branchout claude` replaces the injected `claudeMdExcludes` settings (the last `--settings` wins).
+`branchout claude` replaces the injected settings (the last `--settings` wins).
+
+To keep Claude's memory in the projection, versioned and readable by other agents, name one of the
+projection's projects in the Branchoutfile:
+
+```bash
+BRANCHOUT_CLAUDE_MEMORY=myorg-brain
+```
+
+Once that project is cloned, `branchout claude` points Claude's `autoMemoryDirectory` at it; until
+then it warns and memory stays in the projection's private claude state.
 
 Shared hooks in the projection's `.claude/settings.json` run for everyone using `branchout claude`,
 and its MCP servers are offered to everyone, so review changes to them like code.

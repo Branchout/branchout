@@ -89,6 +89,7 @@ PWD=${BUILD_DIRECTORY}/claude-nested" "$(withoutExcludes)"
   run branchout claude where
   assert_success "projection: ${BUILD_DIRECTORY}/claude-where-empty
 claude config: ${BUILD_DIRECTORY}/branchout/claude-where-empty/claude
+memory: claude config
 settings: not found
 skills: not found
 mcp: not found
@@ -104,6 +105,7 @@ credentials override: none"
   run branchout claude where
   assert_success "projection: ${BUILD_DIRECTORY}/claude-where-all
 claude config: ${BUILD_DIRECTORY}/branchout/claude-where-all/claude
+memory: claude config
 settings: ${BUILD_DIRECTORY}/claude-where-all/.claude/settings.json
 skills: ${BUILD_DIRECTORY}/claude-where-all/.claude/skills
 mcp: ${BUILD_DIRECTORY}/claude-where-all/.mcp.json
@@ -157,6 +159,7 @@ CLAUDE_CONFIG_DIR=[${BUILD_DIRECTORY}/branchout/claude-isolated/claude]"
   run branchout claude where
   assert_success "projection: ${BUILD_DIRECTORY}/claude-where-mcp
 claude config: ${BUILD_DIRECTORY}/branchout/claude-where-mcp/claude
+memory: claude config
 settings: not found
 skills: not found
 mcp: ${BUILD_DIRECTORY}/claude-where-mcp/.mcp.json
@@ -187,4 +190,52 @@ credentials override: none"
   assert_success_only
   assert_equal "{\"claudeMdExcludes\":[\"${BUILD_DIRECTORY}/CLAUDE.md\"," "$(excludesArgument | cut -c1-$((${#BUILD_DIRECTORY} + 34)))"
   assert_equal '"/CLAUDE.md","/CLAUDE.local.md","/.claude/**"]}' "$(excludesArgument | sed -e 's,.*\("/CLAUDE.md"\),\1,')"
+}
+
+@test "branchout claude without a memory project leaves memory in the claude config" {
+  example claude-memory-unset
+  run branchout claude
+  assert_success_only
+  [[ "${output}" != *autoMemoryDirectory* ]] || bail "unexpected autoMemoryDirectory: ${output}"
+}
+
+@test "branchout claude keeps memory in the cloned memory project" {
+  example claude-memory
+  echo 'BRANCHOUT_CLAUDE_MEMORY=owl-brain' >> Branchoutfile
+  mkdir -p owl/owl-brain
+  run branchout claude
+  assert_success_only
+  expected=',"autoMemoryDirectory":"'"${BUILD_DIRECTORY}"'/claude-memory/owl/owl-brain"}'
+  case "$(excludesArgument)" in
+    *'"/.claude/**"]'"${expected}") ;;
+    *) bail "expected settings to end with ${expected}: $(excludesArgument)" ;;
+  esac
+}
+
+@test "branchout claude strips the prefix to find the memory project group" {
+  example claude-memory-prefix
+  printf 'BRANCHOUT_PREFIX=zoo\nBRANCHOUT_CLAUDE_MEMORY=zoo-brain\n' >> Branchoutfile
+  mkdir -p brain/zoo-brain
+  unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+  run branchout claude where
+  assert_success_only
+  assert_equal "memory: ${BUILD_DIRECTORY}/claude-memory-prefix/brain/zoo-brain" "${lines[2]}"
+}
+
+@test "branchout claude warns and keeps memory in the claude config when the memory project is not cloned" {
+  example claude-memory-missing
+  echo 'BRANCHOUT_CLAUDE_MEMORY=owl-brain' >> Branchoutfile
+  run branchout claude
+  assert_success
+  assert_equal "Claude memory project owl-brain is not cloned, run branchout clone owl-brain; memory stays in ${BUILD_DIRECTORY}/branchout/claude-memory-missing/claude" "${lines[0]}"
+  [[ "${output}" != *autoMemoryDirectory* ]] || bail "unexpected autoMemoryDirectory: ${output}"
+}
+
+@test "branchout claude where reports a memory project that is not cloned" {
+  example claude-memory-where
+  echo 'BRANCHOUT_CLAUDE_MEMORY=owl-brain' >> Branchoutfile
+  export CLAUDE_BIN=claude-does-not-exist
+  run branchout claude where
+  assert_success_only
+  assert_equal "memory: ${BUILD_DIRECTORY}/claude-memory-where/owl/owl-brain not cloned, run branchout clone owl-brain" "${lines[2]}"
 }

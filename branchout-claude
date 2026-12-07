@@ -9,6 +9,8 @@ function usage() {
 
   Run claude from the projection root with this projection's own login and state.
   The root's .claude configuration, skills and .mcp.json load as the project config.
+  Set BRANCHOUT_CLAUDE_MEMORY=project-name in the Branchoutfile to keep claude's
+  memory in that project of the projection instead of the private claude config.
 
   env
 
@@ -17,7 +19,7 @@ function usage() {
 
   where
 
-      Show the projection, the claude config directory and the shared files found,
+      Show the projection, the claude config and memory directories, the shared files found,
       and any ambient credential variables that override the login (names only)
       (creates the claude config directory if missing)
 
@@ -61,9 +63,34 @@ function credentialOverrides() {
   echo "${overrides:-none}"
 }
 
+# The project named by BRANCHOUT_CLAUDE_MEMORY holds claude's memory, so the projection
+# shares and versions it; it is placed the same way branchout-project places any project
+function claudeMemoryDirectory() {
+  CLAUDE_MEMORY_DIRECTORY=""
+  test -n "${BRANCHOUT_CLAUDE_MEMORY}" || return 0
+  local group
+  group="$("${BRANCHOUT_PATH}/branchout-group" derive "${BRANCHOUT_CLAUDE_MEMORY}")"
+  if test "${BRANCHOUT_NAME}" = "${group}" && test "${BRANCHOUT_GROUPS_ARE_DIRS}" != "true"; then
+    CLAUDE_MEMORY_DIRECTORY="${PROJECTION_DIRECTORY}/${BRANCHOUT_CLAUDE_MEMORY}"
+  else
+    CLAUDE_MEMORY_DIRECTORY="${PROJECTION_DIRECTORY}/${group}/${BRANCHOUT_CLAUDE_MEMORY}"
+  fi
+}
+
+function claudeMemory() {
+  if test -z "${CLAUDE_MEMORY_DIRECTORY}"; then
+    echo "claude config"
+  elif test -d "${CLAUDE_MEMORY_DIRECTORY}"; then
+    echo "${CLAUDE_MEMORY_DIRECTORY}"
+  else
+    echo "${CLAUDE_MEMORY_DIRECTORY} not cloned, run branchout clone ${BRANCHOUT_CLAUDE_MEMORY}"
+  fi
+}
+
 function claudeWhere() {
   echo "projection: ${PROJECTION_DIRECTORY}"
   echo "claude config: ${CLAUDE_CONFIG_DIR}"
+  echo "memory: $(claudeMemory)"
   echo "settings: $(sharedFile -f "${PROJECTION_DIRECTORY}/.claude/settings.json")"
   echo "skills: $(sharedFile -d "${PROJECTION_DIRECTORY}/.claude/skills")"
   echo "mcp: $(sharedFile -f "${PROJECTION_DIRECTORY}/.mcp.json")"
@@ -88,7 +115,22 @@ function claudeMdExcludes() {
     test "${directory}" = "/" && break
     directory="$(dirname "${directory}")"
   done
-  echo "{\"claudeMdExcludes\":[${excludes}]}"
+  echo "\"claudeMdExcludes\":[${excludes}]"
+}
+
+# Memory goes to the memory project only once it is cloned; until then warn, as claude
+# falls back to the private claude config and that memory is not shared
+function claudeMemorySetting() {
+  test -n "${CLAUDE_MEMORY_DIRECTORY}" || return 0
+  if test -d "${CLAUDE_MEMORY_DIRECTORY}"; then
+    echo ",\"autoMemoryDirectory\":$(jsonString "${CLAUDE_MEMORY_DIRECTORY}")"
+  else
+    echo "Claude memory project ${BRANCHOUT_CLAUDE_MEMORY} is not cloned, run branchout clone ${BRANCHOUT_CLAUDE_MEMORY}; memory stays in ${CLAUDE_CONFIG_DIR}" >&2
+  fi
+}
+
+function claudeSettings() {
+  echo "{$(claudeMdExcludes)$(claudeMemorySetting)}"
 }
 
 # Launch from the projection root so its .claude configuration is the project configuration
@@ -97,12 +139,13 @@ function runClaude() {
   command -v "${CLAUDE_BIN}" > /dev/null || fail "claude not found on PATH, install Claude Code: https://claude.com/claude-code"
   CLAUDE_BIN="$(command -v "${CLAUDE_BIN}")"
 
-  CLAUDE_FLAGS=("--settings=$(claudeMdExcludes)")
+  CLAUDE_FLAGS=("--settings=$(claudeSettings)")
   cd "${PROJECTION_DIRECTORY}"
 
   # Claude must not inherit our environment or branchout commands it runs would short-circuit to this projection
   unset BRANCHOUT_LOADED PROJECTION_DIRECTORY BRANCHOUT_STATE BRANCHOUT_NAME BRANCHOUT_FILE BRANCHOUT_PROJECTS \
-    BRANCHOUT_GIT_BASEURL BRANCHOUT_PREFIX BRANCHOUT_GROUPS_ARE_DIRS BRANCHOUT_MAVEN_REPOSITORY BRANCHOUT_DOCKER_REGISTRY
+    BRANCHOUT_GIT_BASEURL BRANCHOUT_PREFIX BRANCHOUT_GROUPS_ARE_DIRS BRANCHOUT_MAVEN_REPOSITORY BRANCHOUT_DOCKER_REGISTRY \
+    BRANCHOUT_CLAUDE_MEMORY
 
   exec "${CLAUDE_BIN}" "${CLAUDE_FLAGS[@]}" "${@}"
 }
@@ -116,6 +159,7 @@ function main() {
   . "${BRANCHOUT_PATH}/branchout-environment"
 
   claudeConfigDirectory
+  claudeMemoryDirectory
 
   case "${1}" in
     env)
