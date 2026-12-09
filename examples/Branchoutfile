@@ -15,3 +15,6 @@ BRANCHOUT_NAME="something"
 # Optional: Create group directories with mkdir instead of attempting git clone
 # Useful when groups are not actual repositories to avoid error messages
 # BRANCHOUT_GROUPS_ARE_DIRS="true"
+
+# Optional: Keep Claude's memory in this project of the projection (used by branchout claude)
+# BRANCHOUT_CLAUDE_MEMORY="myorg-brain"
